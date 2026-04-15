@@ -51,6 +51,10 @@
             max-height: 100px;
             overflow-y: auto;
         }
+
+        .id-card p, .id-card span {
+    padding-right: 3px;
+}
     </style>
 </head>
 <body class="p-4 md:p-8">
@@ -378,38 +382,57 @@
             updateCard();
         }
 
-        async function saveAsImage() {
-            const card = document.getElementById('export-card');
-            const btn = document.getElementById('download-btn');
-            window.scrollTo(0,0);
-            
-            btn.disabled = true;
-            btn.innerHTML = `<span class="animate-pulse">EXTRACTING...</span>`;
-            addToLog(`[SYSTEM] Initializing forensic snapshot...`);
+  async function saveAsImage() {
+    const card = document.getElementById('export-card');
+    const btn = document.getElementById('download-btn');
 
-            try {
-                const canvas = await html2canvas(card, { 
-                    scale: 3, 
-                    useCORS: true, 
-                    backgroundColor: "#f8fafc",
-                    width: 360,
-                    height: 640,
-                    letterRendering: true
+    window.scrollTo(0, 0);
+    btn.disabled = true;
+    btn.innerHTML = `<span class="animate-pulse text-[8px]">SNAPSHOT...</span>`;
+
+    try {
+        const canvas = await html2canvas(card, {
+            scale: 3,
+            useCORS: true,
+            allowTaint: true,
+            backgroundColor: "#FFFFFF",
+            width: 360,
+            height: 640,
+            scrollX: 0,
+            scrollY: -window.scrollY,
+            onclone: (clonedDoc) => {
+                const clonedCard = clonedDoc.getElementById('export-card');
+
+                // FIX 1: overflow visible so italic text isn't clipped
+                clonedCard.style.overflow = 'visible';
+
+                // FIX 2: remove italic during capture only
+                clonedDoc.querySelectorAll('#export-card .italic').forEach(el => {
+                    el.style.fontStyle = 'normal';
                 });
-                const image = canvas.toDataURL("image/png", 1.0);
-                const link = document.createElement('a');
-                const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-                link.download = `BTIRT_ARTIFACT_${ts}.png`;
-                link.href = image;
-                link.click();
-                addToLog(`[SUCCESS] Artifact extracted and saved.`);
-            } catch (err) { 
-                addToLog(`[ERROR] Extraction failed: ${err.message}`);
-            } finally {
-                btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Extract Snap`;
-                btn.disabled = false;
+
+                // FIX 3: give all elements right padding
+                clonedDoc.querySelectorAll('.id-card *').forEach(el => {
+                    el.style.paddingRight = '2px';
+                });
             }
-        }
+        });
+
+        const image = canvas.toDataURL("image/png", 1.0);
+        const link = document.createElement('a');
+        const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+        link.download = `BTIRT_Artifact_${ts}.png`;
+        link.href = image;
+        link.click();
+
+    } catch (err) {
+        console.error("Capture Failed:", err);
+        alert("Download failed. Try again.");
+    } finally {
+        btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Save Artifact`;
+        btn.disabled = false;
+    }
+}
 
         function init() {
             // Populate Dropdowns
