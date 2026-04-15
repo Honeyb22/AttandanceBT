@@ -1,0 +1,476 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BTIRT Attendance | Secure Node v2.0</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- html2canvas: DOM-to-Image serialization for forensic artifacts -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <!-- Crypto-JS for mock hashing logic -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #020617; color: #e2e8f0; scroll-behavior: smooth; }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        .drop-shadow-glow { filter: drop-shadow(0 0 8px rgba(16, 185, 129, 0.5)); }
+        .scanline {
+            width: 100%;
+            height: 2px;
+            background: rgba(16, 185, 129, 0.1);
+            position: absolute;
+            animation: scan 4s linear infinite;
+            z-index: 50;
+            pointer-events: none;
+        }
+        @keyframes scan {
+            0% { top: 0; }
+            100% { top: 100%; }
+        }
+        
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 10px; }
+
+        .id-card {
+            width: 360px;
+            height: 640px;
+            background-image: radial-gradient(#cbd5e1 0.5px, transparent 0.5px);
+            background-size: 10px 10px;
+            background-color: #f8fafc;
+            border: 3px solid #0f172a;
+            flex-shrink: 0;
+            position: relative;
+        }
+
+        .terminal-log {
+            font-size: 10px;
+            line-height: 1.2;
+            color: #10b981;
+            max-height: 100px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <!-- TOP SECURITY STATUS BAR -->
+    <div class="max-w-7xl mx-auto mb-4 flex gap-4 overflow-x-auto pb-2 no-scrollbar">
+        <div class="flex-none bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full flex items-center gap-2">
+            <span class="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></span>
+            <span class="text-[10px] font-bold text-emerald-500 uppercase tracking-widest">Node: Active</span>
+        </div>
+        <div class="flex-none bg-slate-900 border border-white/5 px-3 py-1 rounded-full flex items-center gap-2">
+            <span class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Protocol: <span class="text-white">AES-ENC-v2</span></span>
+        </div>
+        <div class="flex-none bg-slate-900 border border-white/5 px-3 py-1 rounded-full flex items-center gap-2">
+            <span class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Integrity: <span class="text-white" id="integrity-status">Unsigned</span></span>
+        </div>
+    </div>
+
+    <!-- MAIN DASHBOARD -->
+    <header class="max-w-7xl mx-auto mb-8 flex flex-col md:flex-row justify-between items-center bg-slate-900/40 backdrop-blur-xl p-6 rounded-[2rem] border border-white/5 shadow-2xl relative overflow-hidden">
+        <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-emerald-500 via-cyan-500 to-indigo-500 opacity-50"></div>
+        <div class="flex items-center gap-6">
+            <div class="bg-gradient-to-br from-slate-800 to-slate-950 p-4 rounded-2xl border border-white/10 shadow-inner">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <div>
+                <h1 class="text-3xl font-black tracking-tight text-white uppercase italic">BTIRT OPS</h1>
+                <div class="flex items-center gap-3 mt-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                    <span class="text-emerald-500/80">Cybersecurity Lab</span>
+                    <span>•</span>
+                    <span>4th Sem Node-01</span>
+                </div>
+            </div>
+        </div>
+        <div class="flex flex-col items-end">
+            <div id="live-clock" class="text-4xl font-black text-white tabular-nums tracking-tighter drop-shadow-glow">
+                00:00:00 <span class="text-emerald-500 text-xl">PM</span>
+            </div>
+            <div class="text-[9px] font-mono text-slate-500 mt-1 uppercase tracking-tighter" id="system-uptime">UPTIME: 00:00:00</div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        
+        <!-- SECTION 1: SYSTEM CONTROLS -->
+        <section class="lg:col-span-6 space-y-6">
+            <div class="bg-slate-900/60 backdrop-blur-md p-8 rounded-[2.5rem] border border-white/5 shadow-xl">
+                <h2 class="text-xs font-black text-emerald-500 uppercase tracking-[0.3em] mb-6 flex items-center gap-3">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M3 12h1m8-9v1m8 8h1m-9 8v1M5.6 5.6l.7.7m12.1-.7-.7.7m0 11.4.7.7m-12.1-.7-.7.7"/></svg>
+                    Environment Config
+                </h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="text-[10px] font-black text-slate-500 uppercase ml-2 mb-1 block">Timeline Day</label>
+                        <select id="day-select" class="w-full bg-slate-950 border border-white/10 rounded-2xl px-4 py-3 text-emerald-400 outline-none text-sm cursor-pointer hover:border-emerald-500/50 transition-all">
+                            <option value="MON">MON</option><option value="TUE">TUE</option>
+                            <option value="WED">WED</option><option value="THU">THU</option>
+                            <option value="FRI">FRI</option><option value="SAT">SAT</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-[10px] font-black text-slate-500 uppercase ml-2 mb-1 block">Lead Investigator</label>
+                        <select id="teacher-select" class="w-full bg-slate-950 border border-white/10 rounded-2xl px-4 py-3 text-emerald-400 outline-none text-sm cursor-pointer hover:border-emerald-500/50 transition-all">
+                            <option value="">-- IDENTITY --</option>
+                        </select>
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="text-[10px] font-black text-slate-500 uppercase ml-2 mb-1 block">Slot ID</label>
+                        <select id="slot-select" class="w-full bg-slate-950 border border-white/10 rounded-2xl px-4 py-3 text-emerald-400 outline-none text-sm cursor-pointer hover:border-emerald-500/50 transition-all">
+                            <option value="" disabled selected>-- SELECT PHASE --</option>
+                        </select>
+                        <button id="resync-btn" class="hidden mt-3 flex items-center gap-2 text-[9px] text-indigo-400 font-black uppercase tracking-widest hover:text-indigo-300">
+                             // Restoring Real-Time Sync...
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- STUDENT ROSTER -->
+            <div class="bg-slate-900/60 backdrop-blur-md p-8 rounded-[2.5rem] border border-white/5 shadow-xl relative overflow-hidden">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-xs font-black text-emerald-500 uppercase tracking-[0.3em]">Authorized Personnel</h2>
+                    <div id="active-count" class="bg-emerald-500 text-slate-950 text-[10px] font-black px-3 py-1 rounded-full uppercase shadow-lg shadow-emerald-500/20">0 Present</div>
+                </div>
+                <div id="student-grid" class="grid grid-cols-2 md:grid-cols-3 gap-3">
+                    <!-- Dynamic Student Buttons -->
+                </div>
+            </div>
+
+            <!-- SYSTEM LOG -->
+            <div class="bg-black/50 p-6 rounded-[2rem] border border-white/5 font-mono">
+                <div class="flex items-center justify-between mb-4">
+                    <span class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Access Log v1.0.4</span>
+                    <span class="text-[10px] text-emerald-500 animate-pulse">● LIVE</span>
+                </div>
+                <div id="terminal-log" class="terminal-log h-24 scroll-smooth">
+                    [SYSTEM] Node initialization complete.<br>
+                    [SYSTEM] Secure Auth Protocol engaged.<br>
+                    [AUTH] Waiting for personnel verification...<br>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 2: FORENSIC IDENTITY CARD PREVIEW -->
+        <section class="lg:col-span-6 flex flex-col gap-6 items-center">
+            
+            <div id="export-card" class="id-card rounded-3xl p-6 flex flex-col shadow-2xl overflow-hidden">
+                <div class="scanline"></div>
+                
+                <!-- Header -->
+                <div class="relative z-10 text-center mb-4 border-b-2 border-slate-900 pb-3">
+                    <h2 class="text-slate-900 text-2xl font-black tracking-tighter uppercase italic leading-none">BTIRT COLLEGE</h2>
+                    <p class="text-slate-500 text-[10px] font-bold uppercase mt-1 tracking-widest">Attendance Artifact // Forensic Snap</p>
+                    <div class="flex items-center justify-center gap-3 text-[9px] font-black text-slate-800 uppercase mt-2">
+                        <span>Cyber Security</span>
+                        <span class="text-emerald-600">•</span>
+                        <span>Lab Node 04</span>
+                    </div>
+                </div>
+
+                <div class="relative z-10 space-y-3 flex-grow flex flex-col overflow-hidden">
+                    <div class="grid grid-cols-12 gap-3">
+                        <div class="col-span-8 border-2 border-slate-900 rounded-xl p-2.5 bg-white flex justify-between items-center shadow-[4px_4px_0px_#0f172a]">
+                            <div class="overflow-hidden">
+                                <p class="text-[8px] font-black text-slate-400 uppercase">Snapshot Date</p>
+                                <p id="card-date" class="text-slate-900 font-black text-base tracking-tighter italic truncate">-- -- --</p>
+                            </div>
+                            <div class="border-2 border-slate-900 px-2 py-1 bg-slate-900 text-white rounded-md">
+                                <span id="card-day" class="font-black text-[11px] uppercase italic">---</span>
+                            </div>
+                        </div>
+                        <div class="col-span-4 bg-slate-900 border-2 border-slate-900 rounded-xl p-2.5 flex flex-col items-center justify-center text-white shadow-[4px_4px_0px_#0f172a]">
+                            <p class="text-[8px] font-black uppercase opacity-60">Session</p>
+                            <p id="card-lecture-num" class="text-xl font-black italic">#00</p>
+                        </div>
+                    </div>
+
+                    <div class="border-2 border-slate-900 rounded-xl p-3 bg-white shadow-[4px_4px_0px_#0f172a]">
+                        <p class="text-[8px] font-black text-slate-400 uppercase text-center border-b border-slate-100 pb-1 mb-1">Time Windows</p>
+                        <p id="card-timing" class="text-slate-900 font-black text-base mono text-center tracking-tighter italic">--- OFFLINE ---</p>
+                    </div>
+
+                    <div class="border-2 border-slate-900 rounded-xl p-3 bg-white shadow-[4px_4px_0px_#0f172a]">
+                        <p class="text-[8px] font-black text-slate-400 uppercase mb-1">Assigned Investigator</p>
+                        <p id="card-faculty" class="text-slate-900 font-black text-[17px] uppercase tracking-tighter italic leading-tight truncate">AWAITING_ID</p>
+                        <p id="card-subject" class="text-emerald-600 font-bold text-[10px] uppercase italic tracking-widest mt-0.5">---</p>
+                    </div>
+
+                    <!-- LOG GRID -->
+                    <div class="border-2 border-slate-900 rounded-xl p-3 bg-white flex-grow flex flex-col shadow-[4px_4px_0px_#0f172a] overflow-hidden">
+                        <p class="text-[8px] font-black text-slate-400 uppercase mb-2 flex justify-between">
+                            <span>Personnel Log Registry</span>
+                            <span id="card-hash" class="text-[7px] font-mono lowercase">checksum: calculating...</span>
+                        </p>
+                        <div id="card-students" class="grid grid-cols-2 gap-x-4 gap-y-1 content-start overflow-hidden">
+                            <!-- Compact entries -->
+                        </div>
+                    </div>
+
+                    <div class="border-2 border-slate-900 rounded-2xl p-2 bg-slate-900 shadow-[6px_6px_0px_#10b981] mt-auto">
+                        <p id="card-clock" class="text-3xl font-black text-white mono text-center tracking-tighter italic tabular-nums">00:00:00 <span class="text-sm">PM</span></p>
+                    </div>
+                </div>
+
+                <div class="mt-4 pt-3 border-t-2 border-slate-900 flex justify-between items-center">
+                    <p class="text-slate-900 font-black text-[11px] italic tracking-tighter uppercase">AUTH BY: <span class="text-emerald-600">Honey Soni</span></p>
+                    <div class="bg-slate-900 text-white px-3 py-1 font-black italic text-[9px] rounded-sm">CY_NODE_14</div>
+                </div>
+            </div>
+
+            <!-- ACTION TRIGGERS -->
+            <div class="flex gap-4 w-full max-w-[360px]">
+                <button id="download-btn" onclick="saveAsImage()" class="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-5 rounded-2xl flex items-center justify-center gap-3 transition-all active:scale-95 shadow-xl uppercase text-[10px] tracking-[0.2em] group border-b-4 border-emerald-700">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 group-hover:-translate-y-1 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    Extract Snap
+                </button>
+            </div>
+        </section>
+    </main>
+
+    <footer class="text-center mt-12 opacity-30 py-8 border-t border-white/5">
+        <p class="text-[10px] font-black uppercase tracking-[1em]">Secure Environment • BTIRT Cyber Security</p>
+    </footer>
+
+     <script>
+        // --- DATA HUB ---
+        const schedule = {
+            "MON": ["SK", "DRPB", "DRPB", "LUNCH", "MS", "AJ", "JK"],
+            "TUE": ["DRPB", "AU", "JK", "LUNCH", "AV", "AV", "AV"],
+            "WED": ["DRPB", "SK", "AJ", "LUNCH", "SK", "JK", "AJ"],
+            "THU": ["AU", "AJ", "SK", "LUNCH", "MS", "JK", "JK"],
+            "FRI": ["AU", "MENTOR", "JK", "LUNCH", "AU", "AV", "AV"],
+            "SAT": ["AU", "AU", "AJ", "LUNCH", "DRPB", "SK", "SK"]
+        };
+
+        const teachers = [
+            { id: "SK", name: "Siksha Kushwaha Mam", subject: "Computer Networks" },
+            { id: "DRPB", name: "Poonam Mam", subject: "Operating Systems" },
+            { id: "JK", name: "Javed Khan Sir", subject: "DBMS Ops" },
+            { id: "AU", name: "Aditi Mam", subject: "Cyber Forensics" },
+            { id: "AJ", name: "Punit Sir", subject: "Linear Algebra" },
+            { id: "AV", name: "Akash Verma Sir", subject: "Python Forensics" },
+            { id: "MS", name: "Manish Shrivastava Sir", subject: "Comm Skills" },
+            { id: "MENTOR", name: "System Mentorship", subject: "Project Research" },
+            { id: "LUNCH", name: "Network Downtime", subject: "Break Protocol" }
+        ];
+
+        const slots = [
+            { id: 0, name: "Lecture 01", start: "10:00 AM", end: "11:00 AM", sMin: 600, eMin: 660 },
+            { id: 1, name: "Lecture 02", start: "11:00 AM", end: "12:00 PM", sMin: 660, eMin: 720 },
+            { id: 2, name: "Lecture 03", start: "12:00 PM", end: "01:00 PM", sMin: 720, eMin: 780 },
+            { id: 3, name: "LUNCH BREAK", start: "01:00 PM", end: "01:40 PM", sMin: 780, eMin: 820, isBreak: true },
+            { id: 4, name: "Lecture 04", start: "01:40 PM", end: "02:40 PM", sMin: 820, eMin: 880 },
+            { id: 5, name: "Lecture 05", start: "02:40 PM", end: "03:40 PM", sMin: 880, eMin: 940 },
+            { id: 6, name: "Lecture 06", start: "03:40 PM", end: "04:30 PM", sMin: 940, eMin: 990 }
+        ];
+
+        const students = ["Honey Soni", "Shivank Tiwari", "Lokeshwari Agnihotri", "Sneh Sahu", "Simran Shah", "Aman Namdev", "Abhishek Sahu", "Deeksha Patel", "Deepak Patel", "Devyansh Vishwakarma", "Prince Lakhera", "Aditya Sharma", "Ritika Jain", "Yash Soni"];
+
+        // --- CORE LOGIC ---
+        let selectedDay = 'MON';
+        let selectedTeacher = '';
+        let selectedLecture = null;
+        let presentStudents = [];
+        let isManual = false;
+        let startTime = Date.now();
+
+        const dayEl = document.getElementById('day-select');
+        const teacherEl = document.getElementById('teacher-select');
+        const slotEl = document.getElementById('slot-select');
+        const studentGrid = document.getElementById('student-grid');
+        const resyncBtn = document.getElementById('resync-btn');
+        const logEl = document.getElementById('terminal-log');
+
+        function addToLog(msg) {
+            const time = new Date().toLocaleTimeString('en-GB', { hour12: false });
+            logEl.innerHTML += `[${time}] ${msg}<br>`;
+            logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        function generateChecksum() {
+            if (presentStudents.length === 0) return "none";
+            const payload = presentStudents.sort().join('|') + selectedDay + (selectedLecture?.num || '');
+            return CryptoJS.SHA256(payload).toString().substring(0, 16);
+        }
+
+        function updateCard() {
+            const now = new Date();
+            document.getElementById('card-date').textContent = `${now.getDate()} ${now.toLocaleString('en-US', { month: 'short' })} ${now.getFullYear()}`;
+            document.getElementById('card-day').textContent = selectedDay;
+            document.getElementById('card-lecture-num').textContent = `#${selectedLecture?.num || '00'}`;
+            document.getElementById('card-timing').textContent = selectedLecture ? `${selectedLecture.start} - ${selectedLecture.end}` : '--- OFFLINE ---';
+            document.getElementById('card-faculty').textContent = selectedTeacher || 'AWAITING_ID';
+            
+            const t = teachers.find(t => t.name === selectedTeacher);
+            document.getElementById('card-subject').textContent = t ? t.subject : '---';
+
+            const hash = generateChecksum();
+            document.getElementById('card-hash').textContent = `checksum: ${hash}`;
+            document.getElementById('integrity-status').textContent = presentStudents.length > 0 ? "Verified" : "Unsigned";
+
+            const list = document.getElementById('card-students');
+            list.innerHTML = '';
+            if (presentStudents.length === 0) {
+                list.innerHTML = '<div class="col-span-2 h-64 flex items-center justify-center opacity-10"><p class="text-slate-900 font-black text-xs uppercase italic tracking-widest">Awaiting Log...</p></div>';
+            } else {
+                presentStudents.sort().forEach((s, i) => {
+                    const row = document.createElement('div');
+                    row.className = "flex items-center gap-2 text-slate-900 border-b border-slate-100 py-1 overflow-hidden";
+                    row.innerHTML = `
+                        <span class="text-[8px] font-black w-3 text-emerald-600">${(i+1).toString().padStart(2, '0')}</span>
+                        <span class="text-[10px] font-bold uppercase tracking-tighter italic truncate flex-grow">${s}</span>
+                        <div class="w-1 h-1 bg-emerald-500 rounded-full flex-shrink-0"></div>
+                    `;
+                    list.appendChild(row);
+                });
+            }
+        }
+
+        function sync() {
+            if (isManual) return;
+            const now = new Date();
+            const dayMap = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+            const curDay = dayMap[now.getDay()];
+            const curMin = now.getHours() * 60 + now.getMinutes();
+            
+            selectedDay = schedule[curDay] ? curDay : "MON";
+            dayEl.value = selectedDay;
+
+            const slotIdx = slots.findIndex(s => curMin >= s.sMin && curMin < s.eMin);
+            if (slotIdx !== -1) {
+                const dayData = schedule[selectedDay];
+                const teacherCode = dayData[slotIdx];
+                const teacherObj = teachers.find(t => t.id === teacherCode);
+                
+                let f = slotIdx, l = slotIdx;
+                while (f > 0 && dayData[f-1] === teacherCode) f--;
+                while (l < slots.length - 1 && dayData[l+1] === teacherCode) l++;
+                
+                selectedLecture = { num: slots[slotIdx].name.split(' ')[1] || 'LB', start: slots[f].start, end: slots[l].end };
+                selectedTeacher = teacherObj ? teacherObj.name : 'UNIDENTIFIED';
+                teacherEl.value = selectedTeacher;
+                slotEl.value = slotIdx;
+            } else {
+                selectedLecture = null;
+                selectedTeacher = '';
+            }
+            updateCard();
+        }
+
+        function toggleStudent(name, btn) {
+            const isPresent = presentStudents.includes(name);
+            if (isPresent) {
+                presentStudents = presentStudents.filter(s => s !== name);
+                btn.className = "student-btn flex items-center justify-between px-4 py-3.5 rounded-2xl border transition-all duration-300 bg-slate-950 border-white/5 text-slate-500 hover:border-emerald-500/30";
+                btn.querySelector('.dot').innerHTML = '';
+                addToLog(`[REMOVED] ${name.toUpperCase()} de-authenticated.`);
+            } else {
+                presentStudents.push(name);
+                btn.className = "student-btn flex items-center justify-between px-4 py-3.5 rounded-2xl border transition-all duration-300 bg-emerald-500 border-emerald-500 text-black shadow-lg translate-y-[-1px]";
+                btn.querySelector('.dot').innerHTML = '✔';
+                addToLog(`[ADDED] ${name.toUpperCase()} verified.`);
+            }
+            document.getElementById('active-count').textContent = `${presentStudents.length} Present`;
+            updateCard();
+        }
+
+        async function saveAsImage() {
+            const card = document.getElementById('export-card');
+            const btn = document.getElementById('download-btn');
+            window.scrollTo(0,0);
+            
+            btn.disabled = true;
+            btn.innerHTML = `<span class="animate-pulse">EXTRACTING...</span>`;
+            addToLog(`[SYSTEM] Initializing forensic snapshot...`);
+
+            try {
+                const canvas = await html2canvas(card, { 
+                    scale: 3, 
+                    useCORS: true, 
+                    backgroundColor: "#f8fafc",
+                    width: 360,
+                    height: 640,
+                    letterRendering: true
+                });
+                const image = canvas.toDataURL("image/png", 1.0);
+                const link = document.createElement('a');
+                const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+                link.download = `BTIRT_ARTIFACT_${ts}.png`;
+                link.href = image;
+                link.click();
+                addToLog(`[SUCCESS] Artifact extracted and saved.`);
+            } catch (err) { 
+                addToLog(`[ERROR] Extraction failed: ${err.message}`);
+            } finally {
+                btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Extract Snap`;
+                btn.disabled = false;
+            }
+        }
+
+        function init() {
+            // Populate Dropdowns
+            teachers.forEach(t => {
+                const opt = document.createElement('option');
+                opt.value = t.name; opt.textContent = t.name;
+                teacherEl.appendChild(opt);
+            });
+            slots.forEach(s => {
+                const opt = document.createElement('option');
+                opt.value = s.id; opt.textContent = `${s.name} (${s.start} - ${s.end})`;
+                slotEl.appendChild(opt);
+            });
+            
+            // Build Roster
+            students.sort().forEach(s => {
+                const btn = document.createElement('button');
+                btn.className = "student-btn flex items-center justify-between px-3 py-3 rounded-2xl border transition-all duration-300 bg-slate-950 border-white/5 text-slate-500 hover:border-emerald-500/30";
+                btn.innerHTML = `<span class="text-[9px] font-bold uppercase truncate pr-1">${s}</span><div class="dot w-3.5 h-3.5 rounded-full border-2 border-slate-800 flex items-center justify-center text-[8px] font-black"></div>`;
+                btn.onclick = () => toggleStudent(s, btn);
+                studentGrid.appendChild(btn);
+            });
+
+            // UI Events
+            dayEl.onchange = () => { isManual = true; selectedDay = dayEl.value; resyncBtn.classList.remove('hidden'); addToLog(`[CONFIG] Day changed to ${selectedDay}`); updateCard(); };
+            teacherEl.onchange = () => { isManual = true; selectedTeacher = teacherEl.value; resyncBtn.classList.remove('hidden'); addToLog(`[CONFIG] Investigator assigned: ${selectedTeacher}`); updateCard(); };
+            slotEl.onchange = () => {
+                isManual = true; resyncBtn.classList.remove('hidden');
+                const id = parseInt(slotEl.value);
+                const s = slots[id];
+                const dayData = schedule[selectedDay];
+                selectedLecture = { num: s.name.split(' ')[1] || 'LB', start: s.start, end: s.end };
+                const tCode = dayData ? dayData[id] : null;
+                const tObj = teachers.find(t => t.id === tCode);
+                if (tObj) { selectedTeacher = tObj.name; teacherEl.value = selectedTeacher; }
+                addToLog(`[CONFIG] Phase manual override: ${s.name}`);
+                updateCard();
+            };
+            resyncBtn.onclick = () => { isManual = false; resyncBtn.classList.add('hidden'); addToLog(`[SYSTEM] Real-time sync restored.`); sync(); };
+
+            sync();
+            
+            // Real-time Clock & Uptime Engine
+            setInterval(() => {
+                const now = new Date();
+                const ts = now.toLocaleTimeString('en-IN', { hour12: true, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                const parts = ts.split(' ');
+                document.getElementById('live-clock').innerHTML = `${parts[0]} <span class="text-emerald-500 text-xl">${parts[1]}</span>`;
+                document.getElementById('card-clock').innerHTML = `${parts[0]} <span class="text-sm">${parts[1]}</span>`;
+                
+                const upSecs = Math.floor((Date.now() - startTime) / 1000);
+                const h = Math.floor(upSecs / 3600).toString().padStart(2, '0');
+                const m = Math.floor((upSecs % 3600) / 60).toString().padStart(2, '0');
+                const s = (upSecs % 60).toString().padStart(2, '0');
+                document.getElementById('system-uptime').textContent = `UPTIME: ${h}:${m}:${s}`;
+                
+                if (!isManual) sync();
+            }, 1000);
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
